@@ -1,4 +1,4 @@
-name: Layered probe author
+name: Layered contributor fixture author
 on:
   workflow_dispatch:
 permissions:
