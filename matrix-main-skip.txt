@@ -1,0 +1,1 @@
+Synthetic main/skip branch ruleset matrix fixture.
