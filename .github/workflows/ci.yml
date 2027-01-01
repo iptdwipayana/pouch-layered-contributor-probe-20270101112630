@@ -6,8 +6,62 @@ on:
 permissions:
   contents: read
 jobs:
-  gate:
-    name: CI Gate
+  inspect:
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - id: scope
+        run: echo "scope=native-arm64" >> "$GITHUB_OUTPUT"
+  validate:
+    name: Mandatory workspace fixture
+    needs: inspect
+    if: ${{ !startsWith(github.event.pull_request.title, 'Matrix skip lane') }}
+    concurrency:
+      group: ${{ startsWith(github.event.pull_request.title, 'Matrix cancel lane') && format('matrix-cancel-{0}', github.base_ref) || format('matrix-run-{0}', github.event.pull_request.number) }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run synthetic work
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          case "$TITLE" in
+            'Matrix cancel lane victim'*) sleep 100 ;;
+            'Matrix failing lane'*) exit 1 ;;
+          esac
+  validate-native-arm64:
+    name: Mandatory native scope fixture
+    needs: inspect
     runs-on: ubuntu-latest
     steps:
       - run: exit 0
+  gate:
+    name: CI Gate
+    needs: [inspect, validate, validate-native-arm64]
+    if: ${{ always() }}
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reject cancellation
+        if: ${{ cancelled() }}
+        run: exit 1
+      - name: Require all applicable results
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          INSPECT: ${{ needs.inspect.result }}
+          SCOPE: ${{ needs.inspect.outputs.scope }}
+          VALIDATE: ${{ needs.validate.result }}
+          NATIVE_ARM64: ${{ needs.validate-native-arm64.result }}
+        run: |
+          if [[ "$INSPECT" == success && "$VALIDATE" == success &&
+                ( "$BASE_REF" == develop || "$BASE_REF" == main ) &&
+                ( ( "$SCOPE" == native-arm64 && "$NATIVE_ARM64" == success ) ||
+                  ( "$BASE_REF" == develop && "$NATIVE_ARM64" == skipped &&
+                    ( "$SCOPE" == full || "$SCOPE" == docs ) ) ) ]]; then
+            exit 0
+          fi
+          printf 'CI Gate failed (inspection=%s, scope=%s, validation=%s, native-arm64=%s)\n' \
+            "$INSPECT" "$SCOPE" "$VALIDATE" "$NATIVE_ARM64" >&2
+          exit 1

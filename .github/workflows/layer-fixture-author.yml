@@ -1,18 +1,27 @@
-name: Layered contributor fixture author
+name: Matrix distinct author
 on:
   workflow_dispatch:
+    inputs:
+      route:
+        type: choice
+        required: true
+        options: [develop, main]
 permissions:
   pull-requests: write
 jobs:
   open:
     runs-on: ubuntu-latest
     steps:
-      - name: Open a pull request for the synthetic contributor fixture
+      - name: Open synthetic contributor PR
         env:
           GH_TOKEN: ${{ github.token }}
+          ROUTE: ${{ inputs.route }}
         run: |
+          case "$ROUTE" in
+            develop) head=matrix-develop-contributor ;;
+            main) head=develop ;;
+            *) exit 1 ;;
+          esac
           gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
-            -f title='Synthetic distinct-author probe' \
-            -f head=probe-layer-contributor -f base=develop \
-            -f body='Synthetic fixture. The opening identity is distinct from the review and merge actor.' \
-            --jq '{number,author:.user.login,head:.head.sha}'
+            -f title="Matrix contributor to $ROUTE" -f head="$head" -f base="$ROUTE" \
+            -f body="Synthetic exact-head review fixture." --jq '{number,author:.user.login,head:.head.sha}'
