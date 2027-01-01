@@ -1,0 +1,1 @@
+Synthetic cancellation trigger for main.
